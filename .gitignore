@@ -1,0 +1,27 @@
+# Local secrets & environment files
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+**/src/main/resources/application-local.properties
+
+# Java / Maven
+target/
+*.class
+*.jar
+!**/wrapper/maven-wrapper.jar
+*.log
+
+# Node / React (Vite)
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
