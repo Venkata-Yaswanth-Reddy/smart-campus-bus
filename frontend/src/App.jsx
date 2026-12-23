@@ -1,4 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AdminDashboardPage from './features/admin/AdminDashboardPage';
+import StudentHomePage from './features/admin/StudentHomePage';
 import AppLayout from './features/auth/AppLayout';
 import { AuthProvider, getHomePathForRole, useAuth } from './features/auth/AuthContext';
 import ForgotPasswordPage from './features/auth/ForgotPasswordPage';
@@ -52,15 +54,7 @@ export default function App() {
           {/* Student Routes */}
           <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
             <Route element={<AppLayout />}>
-              <Route
-                path="/student/*"
-                element={
-                  <RolePlaceholder
-                    title="Student Portal"
-                    description="Notices, QR boarding scanner, and live bus tracking will load here in Phase 2."
-                  />
-                }
-              />
+              <Route path="/student/*" element={<StudentHomePage />} />
             </Route>
           </Route>
 
@@ -82,15 +76,7 @@ export default function App() {
           {/* Admin Routes */}
           <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
             <Route element={<AppLayout />}>
-              <Route
-                path="/admin/*"
-                element={
-                  <RolePlaceholder
-                    title="Transport Admin Dashboard"
-                    description="Roster CSV import, fleet/routes/trips, notices, and boarding audit logs will load here in Phase 2."
-                  />
-                }
-              />
+              <Route path="/admin/*" element={<AdminDashboardPage />} />
             </Route>
           </Route>
 
