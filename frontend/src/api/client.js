@@ -7,7 +7,6 @@ const apiClient = axios.create({
   },
 });
 
-// Automatically attach JWT on every request once auth is wired
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
@@ -15,5 +14,31 @@ apiClient.interceptors.request.use((config) => {
   }
   return config;
 });
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+    const isPublicAuthCall =
+      url.includes('/api/auth/login/') || url.includes('/api/auth/password/forgot') || url.includes('/api/auth/password/reset');
+
+    if (status === 401 && !isPublicAuthCall && localStorage.getItem('token')) {
+      localStorage.removeItem('token');
+      window.dispatchEvent(new Event('auth:unauthorized'));
+    }
+    return Promise.reject(error);
+  }
+);
+
+export function getApiErrorMessage(err, fallback = 'Something went wrong. Please try again.') {
+  if (err?.response?.data?.message) {
+    return err.response.data.message;
+  }
+  if (err?.code === 'ERR_NETWORK') {
+    return 'Cannot reach the server. Check that the Spring Boot backend is running on port 8080.';
+  }
+  return fallback;
+}
 
 export default apiClient;
