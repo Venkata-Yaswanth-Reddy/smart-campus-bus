@@ -7,6 +7,8 @@ import ForgotPasswordPage from './features/auth/ForgotPasswordPage';
 import LoginPage from './features/auth/LoginPage';
 import ProfilePage from './features/auth/ProfilePage';
 import ProtectedRoute from './features/auth/ProtectedRoute';
+import DriverBoardingPage from './features/boarding/DriverBoardingPage';
+import StudentQrScanPage from './features/boarding/StudentQrScanPage';
 
 function RootRedirect() {
   const { isAuthenticated, user, loading } = useAuth();
@@ -18,21 +20,6 @@ function RootRedirect() {
     );
   }
   return <Navigate to={isAuthenticated ? getHomePathForRole(user.role) : '/login'} replace />;
-}
-
-function RolePlaceholder({ title, description }) {
-  const { user } = useAuth();
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-      <p className="mt-1 text-sm text-slate-500">{description}</p>
-      <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
-        Signed in as <span className="font-semibold">{user?.fullName}</span> (
-        <span className="font-mono">{user?.loginId}</span>) — Role:{' '}
-        <span className="font-semibold">{user?.role}</span>.
-      </div>
-    </div>
-  );
 }
 
 export default function App() {
@@ -54,22 +41,16 @@ export default function App() {
           {/* Student Routes */}
           <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
             <Route element={<AppLayout />}>
-              <Route path="/student/*" element={<StudentHomePage />} />
+              <Route path="/student" element={<StudentHomePage />} />
+              <Route path="/student/scan" element={<StudentQrScanPage />} />
+              <Route path="/student/*" element={<Navigate to="/student" replace />} />
             </Route>
           </Route>
 
           {/* Driver Routes */}
           <Route element={<ProtectedRoute allowedRoles={['DRIVER']} />}>
             <Route element={<AppLayout />}>
-              <Route
-                path="/driver/*"
-                element={
-                  <RolePlaceholder
-                    title="Driver Console"
-                    description="Today's trips, rotating QR Boarding Mode, and GPS Transit Mode will load here in Phase 2."
-                  />
-                }
-              />
+              <Route path="/driver/*" element={<DriverBoardingPage />} />
             </Route>
           </Route>
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../../api/client';
 import { adminApi } from './adminApi';
 
@@ -55,7 +56,15 @@ export default function StudentHomePage() {
 
       {/* Today's Trip Summary */}
       <section className="rounded-xl border bg-white p-5 space-y-2">
-        <h2 className="font-semibold text-slate-900">Today&apos;s Bus Trip</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-slate-900">Today&apos;s Bus Trip</h2>
+          <Link
+            to="/student/scan"
+            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            Scan Boarding QR
+          </Link>
+        </div>
         {!activeTrip ? (
           <p className="text-sm text-slate-500">No trip scheduled for your route today.</p>
         ) : (
@@ -74,7 +83,7 @@ export default function StudentHomePage() {
               </div>
             )}
             <p className="pt-1 text-xs text-slate-500">
-              Total trips scheduled today: {todayTrips.length} (QR Boarding &amp; Live Map will hook in next modules).
+              Total trips scheduled today: {todayTrips.length} (Live Map &amp; Stop Timeline will hook in Module 3).
             </p>
           </div>
         )}
