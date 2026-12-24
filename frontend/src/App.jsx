@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import AdminDashboardPage from './features/admin/AdminDashboardPage';
 import StudentHomePage from './features/admin/StudentHomePage';
 import AppLayout from './features/auth/AppLayout';
@@ -9,6 +9,8 @@ import ProfilePage from './features/auth/ProfilePage';
 import ProtectedRoute from './features/auth/ProtectedRoute';
 import DriverBoardingPage from './features/boarding/DriverBoardingPage';
 import StudentQrScanPage from './features/boarding/StudentQrScanPage';
+import AdminLiveMonitorPage from './features/tracking/AdminLiveMonitorPage';
+import StudentTrackingPage from './features/tracking/StudentTrackingPage';
 
 function RootRedirect() {
   const { isAuthenticated, user, loading } = useAuth();
@@ -20,6 +22,29 @@ function RootRedirect() {
     );
   }
   return <Navigate to={isAuthenticated ? getHomePathForRole(user.role) : '/login'} replace />;
+}
+
+function AdminRouteLayout() {
+  const linkClass = ({ isActive }) =>
+    `rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+      isActive
+        ? 'border-indigo-600 bg-indigo-600 text-white'
+        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+    }`;
+
+  return (
+    <div className="space-y-4">
+      <nav className="flex flex-wrap gap-2">
+        <NavLink to="/admin" end className={linkClass}>
+          Admin Console
+        </NavLink>
+        <NavLink to="/admin/live" className={linkClass}>
+          Live Fleet Monitor
+        </NavLink>
+      </nav>
+      <Outlet />
+    </div>
+  );
 }
 
 export default function App() {
@@ -43,6 +68,7 @@ export default function App() {
             <Route element={<AppLayout />}>
               <Route path="/student" element={<StudentHomePage />} />
               <Route path="/student/scan" element={<StudentQrScanPage />} />
+              <Route path="/student/track" element={<StudentTrackingPage />} />
               <Route path="/student/*" element={<Navigate to="/student" replace />} />
             </Route>
           </Route>
@@ -57,7 +83,11 @@ export default function App() {
           {/* Admin Routes */}
           <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
             <Route element={<AppLayout />}>
-              <Route path="/admin/*" element={<AdminDashboardPage />} />
+              <Route element={<AdminRouteLayout />}>
+                <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin/live" element={<AdminLiveMonitorPage />} />
+                <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
+              </Route>
             </Route>
           </Route>
 

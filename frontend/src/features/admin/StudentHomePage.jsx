@@ -58,12 +58,20 @@ export default function StudentHomePage() {
       <section className="rounded-xl border bg-white p-5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Today&apos;s Bus Trip</h2>
-          <Link
-            to="/student/scan"
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            Scan Boarding QR
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/student/track"
+              className="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              Live Tracking
+            </Link>
+            <Link
+              to="/student/scan"
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Scan Boarding QR
+            </Link>
+          </div>
         </div>
         {!activeTrip ? (
           <p className="text-sm text-slate-500">No trip scheduled for your route today.</p>
@@ -83,7 +91,7 @@ export default function StudentHomePage() {
               </div>
             )}
             <p className="pt-1 text-xs text-slate-500">
-              Total trips scheduled today: {todayTrips.length} (Live Map &amp; Stop Timeline will hook in Module 3).
+              Total trips scheduled today: {todayTrips.length}. Open Live Tracking for stop timeline &amp; ETA.
             </p>
           </div>
         )}

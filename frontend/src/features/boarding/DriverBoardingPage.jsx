@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../../api/client';
+import DriverTransitPanel from '../tracking/DriverTransitPanel';
 import { boardingApi } from './boardingApi';
 
 export default function DriverBoardingPage() {
@@ -454,12 +455,9 @@ export default function DriverBoardingPage() {
                 </div>
               )}
 
-              {/* IN_TRANSIT MODE PLACEHOLDER (Keeps Boarding & Transit Strictly Separate) */}
+              {/* IN_TRANSIT MODE: Live GPS, 1-Tap Stop Reach & Incident Reporting */}
               {selectedTrip.status === 'IN_TRANSIT' && (
-                <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                  <b>Transit Mode Active:</b> Boarding QR &amp; manual lookup are locked while in transit.
-                  GPS pings, 1-Tap stop reach, and incident reporting will attach here in Module 3 (Tracking).
-                </section>
+                <DriverTransitPanel tripId={selectedTrip.id} />
               )}
 
               {/* Live Boarding Feed */}
