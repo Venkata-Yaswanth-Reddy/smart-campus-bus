@@ -12,19 +12,17 @@ public interface BoardingUserRepository extends JpaRepository<User, Long> {
 
     @Query("""
             SELECT u FROM User u
-            LEFT JOIN FETCH u.assignedRoute
             LEFT JOIN FETCH u.assignedStop
             WHERE u.id = :id
             """)
-    Optional<User> findByIdWithRouteAndStop(@Param("id") Long id);
+    Optional<User> findByIdWithStop(@Param("id") Long id);
 
     @Query("""
             SELECT u FROM User u
-            LEFT JOIN FETCH u.assignedRoute
             LEFT JOIN FETCH u.assignedStop
             WHERE LOWER(u.loginId) = LOWER(:loginId) AND u.role = :role
             """)
-    Optional<User> findByLoginIdAndRoleWithRouteAndStop(
+    Optional<User> findByLoginIdAndRoleWithStop(
             @Param("loginId") String loginId,
             @Param("role") UserRole role
     );

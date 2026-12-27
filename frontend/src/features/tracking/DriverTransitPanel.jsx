@@ -6,7 +6,7 @@ const INCIDENT_OPTIONS = ['NONE', 'TRAFFIC_DELAY', 'BREAKDOWN', 'DIVERTED'];
 const GPS_THROTTLE_MS = 10000;
 
 function formatTimeShort(value) {
-  if (!value) return '—';
+  if (!value) return '--';
   return String(value).slice(0, 5);
 }
 
@@ -37,7 +37,6 @@ export default function DriverTransitPanel({ tripId }) {
     }
   }, [tripId]);
 
-  // Initial fetch + 5s poll
   useEffect(() => {
     let active = true;
     const run = () => {
@@ -69,12 +68,8 @@ export default function DriverTransitPanel({ tripId }) {
     };
   }, [tripId]);
 
-  // Optional live browser GPS watchPosition (throttled to 1 ping every 10s)
   useEffect(() => {
-    if (!gpsActive) {
-      return undefined;
-    }
-    if (!navigator.geolocation) {
+    if (!gpsActive || !navigator.geolocation) {
       return undefined;
     }
 
@@ -245,7 +240,7 @@ export default function DriverTransitPanel({ tripId }) {
               </span>{' '}
               · Delay: <b>{tracking.currentDelayMin} min</b> · Stops:{' '}
               <b>
-                {tracking.lastReachedStopOrder} / {tracking.totalStops}
+                {tracking.stopsReachedCount} / {tracking.totalStops}
               </b>
             </p>
           </div>

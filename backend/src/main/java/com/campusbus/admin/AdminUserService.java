@@ -1,8 +1,7 @@
 package com.campusbus.admin;
 
 import com.campusbus.admin.AdminDtos.*;
-import com.campusbus.common.entity.Route;
-import com.campusbus.common.entity.RouteStop;
+import com.campusbus.common.entity.Stop;
 import com.campusbus.common.entity.User;
 import com.campusbus.common.enums.UserRole;
 import com.campusbus.common.exception.ApiException;
@@ -11,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -19,6 +19,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
 
 @Service
 public class AdminUserService {
@@ -26,32 +28,32 @@ public class AdminUserService {
     private static final String DEFAULT_IMPORT_PASSWORD = "Pass@123";
 
     private final AdminUserRepository userRepository;
-    private final AdminRouteRepository routeRepository;
-    private final AdminRouteStopRepository stopRepository;
+    private final AdminStopRepository masterStopRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminUserService(
             AdminUserRepository userRepository,
-            AdminRouteRepository routeRepository,
-            AdminRouteStopRepository stopRepository,
+            AdminStopRepository masterStopRepository,
             PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
-        this.routeRepository = routeRepository;
-        this.stopRepository = stopRepository;
+        this.masterStopRepository = masterStopRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
-    public List<UserSummaryResponse> listStudents(Long routeId, Boolean active, String search) {
+    public List<UserSummaryResponse> listStudents(Long stopId, Boolean active, String search) {
         String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         return userRepository.findAllByRoleWithRouteAndStop(UserRole.STUDENT).stream()
-                .filter(u -> routeId == null || (u.getAssignedRoute() != null && u.getAssignedRoute().getId().equals(routeId)))
+                .filter(u -> stopId == null
+                        || (u.getAssignedStop() != null && u.getAssignedStop().getId().equals(stopId)))
                 .filter(u -> active == null || u.isActive() == active)
                 .filter(u -> term.isEmpty()
                         || u.getLoginId().toLowerCase(Locale.ROOT).contains(term)
                         || u.getFullName().toLowerCase(Locale.ROOT).contains(term)
-                        || u.getEmail().toLowerCase(Locale.ROOT).contains(term))
+                        || u.getEmail().toLowerCase(Locale.ROOT).contains(term)
+                        || (u.getAssignedStop() != null
+                                && u.getAssignedStop().getStopName().toLowerCase(Locale.ROOT).contains(term)))
                 .map(AdminUserService::toUserSummary)
                 .toList();
     }
@@ -62,14 +64,14 @@ public class AdminUserService {
         String email = req.email().trim().toLowerCase(Locale.ROOT);
         ensureUniqueLoginAndEmail(loginId, email);
 
-        Route route = resolveRoute(req.routeId());
-        RouteStop stop = resolveStop(route, req.stopId());
+        Stop stop = resolveStop(req.stopId());
 
         String rawPassword = (req.password() == null || req.password().isBlank())
                 ? DEFAULT_IMPORT_PASSWORD
                 : req.password();
         if (rawPassword.length() < 8) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD", "Password must be at least 8 characters.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD",
+                    "Password must be at least 8 characters.");
         }
 
         User user = new User();
@@ -78,12 +80,11 @@ public class AdminUserService {
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setRole(UserRole.STUDENT);
-        user.setAssignedRoute(route);
+        user.setAssignedRoute(null);
         user.setAssignedStop(stop);
         user.setActive(true);
 
-        User saved = userRepository.save(user);
-        return toUserSummary(saved);
+        return toUserSummary(userRepository.save(user));
     }
 
     @Transactional
@@ -102,27 +103,18 @@ public class AdminUserService {
             }
             user.setEmail(email);
         }
-        if (req.routeId() != null) {
-            Route route = resolveRoute(req.routeId());
-            user.setAssignedRoute(route);
-            if (req.stopId() != null) {
-                user.setAssignedStop(resolveStop(route, req.stopId()));
-            } else if (user.getAssignedStop() != null
-                    && !user.getAssignedStop().getRoute().getId().equals(route.getId())) {
-                user.setAssignedStop(null);
-            }
+        if (Boolean.TRUE.equals(req.clearStop())) {
+            user.setAssignedStop(null);
+            user.setAssignedRoute(null);
         } else if (req.stopId() != null) {
-            if (user.getAssignedRoute() == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "ROUTE_REQUIRED", "Assign a route before assigning a stop.");
-            }
-            user.setAssignedStop(resolveStop(user.getAssignedRoute(), req.stopId()));
+            user.setAssignedStop(resolveStop(req.stopId()));
+            user.setAssignedRoute(null);
         }
         if (req.active() != null) {
             user.setActive(req.active());
         }
 
-        User saved = userRepository.save(user);
-        return toUserSummary(saved);
+        return toUserSummary(userRepository.save(user));
     }
 
     @Transactional
@@ -135,7 +127,8 @@ public class AdminUserService {
                 ? DEFAULT_IMPORT_PASSWORD
                 : defaultPasswordParam;
         if (defaultPassword.length() < 8) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD", "Default password must be at least 8 characters.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD",
+                    "Default password must be at least 8 characters.");
         }
 
         String encodedDefaultPassword = passwordEncoder.encode(defaultPassword);
@@ -156,24 +149,24 @@ public class AdminUserService {
 
                 List<String> cols = parseCsvLine(cleaned);
                 if (lineNum == 1 && !cols.isEmpty() && cols.get(0).equalsIgnoreCase("login_id")) {
-                    continue; // header row
+                    continue;
                 }
 
                 totalRows++;
-                if (cols.size() < 5) {
+                if (cols.size() < 4) {
                     errors.add(new CsvImportError(lineNum, cols.isEmpty() ? "" : cols.get(0),
-                            "Expected 5 columns: login_id,full_name,email,route_code,stop_order"));
+                            "Expected 4 columns: login_id,full_name,email,stop_name"));
                     continue;
                 }
 
                 String loginId = cols.get(0).trim();
                 String fullName = cols.get(1).trim();
                 String email = cols.get(2).trim().toLowerCase(Locale.ROOT);
-                String routeCode = cols.get(3).trim();
-                String stopOrderStr = cols.get(4).trim();
+                String stopName = cols.get(3).trim();
 
                 if (loginId.isEmpty() || fullName.isEmpty() || email.isEmpty() || !email.contains("@")) {
-                    errors.add(new CsvImportError(lineNum, loginId, "Missing or invalid login_id, full_name, or email."));
+                    errors.add(new CsvImportError(lineNum, loginId,
+                            "Missing or invalid login_id, full_name, or email."));
                     continue;
                 }
 
@@ -186,28 +179,16 @@ public class AdminUserService {
                     continue;
                 }
 
-                Route route = null;
-                RouteStop stop = null;
-                if (!routeCode.isEmpty()) {
-                    route = routeRepository.findByRouteCodeIgnoreCase(routeCode).orElse(null);
-                    if (route == null) {
-                        errors.add(new CsvImportError(lineNum, loginId, "Unknown route_code: " + routeCode));
+                Stop stop = null;
+                if (!stopName.isEmpty()) {
+                    stop = masterStopRepository.findByStopNameIgnoreCase(stopName).orElse(null);
+                    if (stop == null) {
+                        errors.add(new CsvImportError(lineNum, loginId, "Unknown master stop_name: " + stopName));
                         continue;
                     }
-                    if (!stopOrderStr.isEmpty()) {
-                        int stopOrder;
-                        try {
-                            stopOrder = Integer.parseInt(stopOrderStr);
-                        } catch (NumberFormatException ex) {
-                            errors.add(new CsvImportError(lineNum, loginId, "Invalid stop_order: " + stopOrderStr));
-                            continue;
-                        }
-                        stop = stopRepository.findByRouteIdAndStopOrder(route.getId(), stopOrder).orElse(null);
-                        if (stop == null) {
-                            errors.add(new CsvImportError(lineNum, loginId,
-                                    "Stop order " + stopOrder + " not found on route " + routeCode));
-                            continue;
-                        }
+                    if (!stop.isActive()) {
+                        errors.add(new CsvImportError(lineNum, loginId, "Master stop is inactive: " + stopName));
+                        continue;
                     }
                 }
 
@@ -217,7 +198,7 @@ public class AdminUserService {
                 student.setEmail(email);
                 student.setPasswordHash(encodedDefaultPassword);
                 student.setRole(UserRole.STUDENT);
-                student.setAssignedRoute(route);
+                student.setAssignedRoute(null);
                 student.setAssignedStop(stop);
                 student.setActive(true);
                 userRepository.save(student);
@@ -228,6 +209,20 @@ public class AdminUserService {
         }
 
         return new CsvImportResponse(totalRows, importedCount, totalRows - importedCount, defaultPassword, errors);
+    }
+    @Transactional
+    public MessageResponse deleteStudent(Long id) {
+        User student = userRepository.findById(id)
+                .filter(u -> u.getRole() == UserRole.STUDENT)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STUDENT_NOT_FOUND", "Student not found."));
+        try {
+            userRepository.delete(student);
+            userRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(HttpStatus.CONFLICT, "STUDENT_IN_USE",
+                    "Cannot delete student with boarding history. Deactivate the account instead.");
+        }
+        return new MessageResponse("Student " + student.getLoginId() + " deleted.");
     }
 
     @Transactional(readOnly = true)
@@ -248,7 +243,8 @@ public class AdminUserService {
                 ? DEFAULT_IMPORT_PASSWORD
                 : req.password();
         if (rawPassword.length() < 8) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD", "Password must be at least 8 characters.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD",
+                    "Password must be at least 8 characters.");
         }
 
         User driver = new User();
@@ -294,24 +290,107 @@ public class AdminUserService {
         }
     }
 
-    private Route resolveRoute(Long routeId) {
-        if (routeId == null) {
-            return null;
-        }
-        return routeRepository.findById(routeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ROUTE_NOT_FOUND", "Route not found."));
-    }
-
-    private RouteStop resolveStop(Route route, Long stopId) {
+    private Stop resolveStop(Long stopId) {
         if (stopId == null) {
             return null;
         }
-        if (route == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "ROUTE_REQUIRED", "Route must be selected when assigning a stop.");
+        Stop stop = masterStopRepository.findById(stopId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STOP_NOT_FOUND",
+                        "Master stop not found."));
+        if (!stop.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "STOP_INACTIVE",
+                    "Selected stop '" + stop.getStopName() + "' is inactive.");
         }
-        return stopRepository.findByIdAndRouteId(stopId, route.getId())
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STOP",
-                        "Selected stop does not belong to the assigned route."));
+        return stop;
+    }
+    @Transactional
+    public CsvImportResponse importDriversCsv(MultipartFile file, String defaultPasswordParam) {
+        if (file == null || file.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_CSV", "Please upload a non-empty CSV file.");
+        }
+
+        String defaultPassword = (defaultPasswordParam == null || defaultPasswordParam.isBlank())
+                ? DEFAULT_IMPORT_PASSWORD
+                : defaultPasswordParam;
+        if (defaultPassword.length() < 8) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD",
+                    "Default password must be at least 8 characters.");
+        }
+
+        String encodedDefaultPassword = passwordEncoder.encode(defaultPassword);
+        List<CsvImportError> errors = new ArrayList<>();
+        Set<String> seenLoginIds = new HashSet<>();
+        Set<String> seenEmails = new HashSet<>();
+        int totalRows = 0;
+        int importedCount = 0;
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            int lineNum = 0;
+            while ((line = reader.readLine()) != null) {
+                lineNum++;
+                String cleaned = line.replace("\uFEFF", "").trim();
+                if (cleaned.isEmpty()) {
+                    continue;
+                }
+
+                List<String> cols = parseCsvLine(cleaned);
+                if (lineNum == 1 && !cols.isEmpty()
+                        && (cols.get(0).equalsIgnoreCase("login_id")
+                                || cols.get(0).equalsIgnoreCase("driver_id"))) {
+                    continue;
+                }
+
+                totalRows++;
+                if (cols.size() < 3) {
+                    errors.add(new CsvImportError(lineNum, cols.isEmpty() ? "" : cols.get(0),
+                            "Expected 3 columns: login_id,full_name,email"));
+                    continue;
+                }
+
+                String loginId = cols.get(0).trim();
+                String fullName = cols.get(1).trim();
+                String email = cols.get(2).trim().toLowerCase(Locale.ROOT);
+
+                if (loginId.isEmpty() || fullName.isEmpty() || email.isEmpty() || !email.contains("@")) {
+                    errors.add(new CsvImportError(lineNum, loginId,
+                            "Missing or invalid login_id, full_name, or email."));
+                    continue;
+                }
+                if (loginId.length() > 40 || fullName.length() > 120 || email.length() > 160) {
+                    errors.add(new CsvImportError(lineNum, loginId,
+                            "Field length exceeded (max: login_id 40, full_name 120, email 160)."));
+                    continue;
+                }
+
+                String loginKey = loginId.toLowerCase(Locale.ROOT);
+                if (!seenLoginIds.add(loginKey) || userRepository.existsByLoginIdIgnoreCase(loginId)) {
+                    errors.add(new CsvImportError(lineNum, loginId, "login_id already exists."));
+                    continue;
+                }
+                if (!seenEmails.add(email) || userRepository.existsByEmailIgnoreCase(email)) {
+                    errors.add(new CsvImportError(lineNum, loginId, "email already exists."));
+                    continue;
+                }
+
+                User driver = new User();
+                driver.setLoginId(loginId);
+                driver.setFullName(fullName);
+                driver.setEmail(email);
+                driver.setPasswordHash(encodedDefaultPassword);
+                driver.setRole(UserRole.DRIVER);
+                driver.setAssignedRoute(null);
+                driver.setAssignedStop(null);
+                driver.setActive(true);
+                userRepository.save(driver);
+                importedCount++;
+            }
+        } catch (IOException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CSV_READ_ERROR", "Unable to read uploaded CSV file.");
+        }
+
+        return new CsvImportResponse(totalRows, importedCount, totalRows - importedCount, defaultPassword, errors);
     }
 
     private static List<String> parseCsvLine(String line) {
@@ -334,8 +413,7 @@ public class AdminUserService {
     }
 
     static UserSummaryResponse toUserSummary(User u) {
-        Route r = u.getAssignedRoute();
-        RouteStop s = u.getAssignedStop();
+        Stop s = u.getAssignedStop();
         return new UserSummaryResponse(
                 u.getId(),
                 u.getLoginId(),
@@ -343,13 +421,24 @@ public class AdminUserService {
                 u.getEmail(),
                 u.getRole(),
                 u.isActive(),
-                r != null ? r.getId() : null,
-                r != null ? r.getRouteCode() : null,
-                r != null ? r.getRouteName() : null,
                 s != null ? s.getId() : null,
                 s != null ? s.getStopName() : null,
-                s != null ? s.getStopOrder() : null,
                 u.getCreatedAt()
         );
+    }
+
+    @Transactional
+    public MessageResponse deleteDriver(Long id) {
+        User driver = userRepository.findById(id)
+                .filter(u -> u.getRole() == UserRole.DRIVER)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND", "Driver not found."));
+        try {
+            userRepository.delete(driver);
+            userRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(HttpStatus.CONFLICT, "DRIVER_IN_USE",
+                    "Cannot delete driver assigned to trips. Deactivate the account instead.");
+        }
+        return new MessageResponse("Driver " + driver.getLoginId() + " deleted.");
     }
 }

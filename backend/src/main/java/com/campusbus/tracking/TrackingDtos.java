@@ -3,6 +3,7 @@ package com.campusbus.tracking;
 import com.campusbus.common.enums.IncidentFlag;
 import com.campusbus.common.enums.SignalStatus;
 import com.campusbus.common.enums.StopLogSource;
+import com.campusbus.common.enums.TripDirection;
 import com.campusbus.common.enums.TripStatus;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -30,6 +31,7 @@ public final class TrackingDtos {
 
     public record StopStatusResponse(
             Long stopId,
+            Long masterStopId,
             String stopName,
             Integer stopOrder,
             Double latitude,
@@ -48,8 +50,15 @@ public final class TrackingDtos {
             Long routeId,
             String routeCode,
             String routeName,
+            TripDirection direction,
+            boolean replacement,
+            Long replacedTripId,
             Long busId,
             String busNumber,
+            Integer busCapacity,
+            boolean showOccupancy,
+            Long boardedCount,
+            Integer seatsAvailable,
             Long driverId,
             String driverName,
             LocalDate tripDate,
@@ -63,6 +72,7 @@ public final class TrackingDtos {
             Instant lastPingAt,
             Long secondsSinceLastPing,
             Integer lastReachedStopOrder,
+            Integer stopsReachedCount,
             Integer totalStops,
             Integer currentDelayMin,
             List<StopStatusResponse> stops
@@ -75,6 +85,7 @@ public final class TrackingDtos {
             Instant lastPingAt,
             SignalStatus signalStatus,
             Integer lastReachedStopOrder,
+            Integer stopsReachedCount,
             Integer currentDelayMin,
             List<String> autoReachedStopNames
     ) {}
@@ -87,20 +98,49 @@ public final class TrackingDtos {
             StopLogSource source,
             Instant reachedAt,
             Integer lastReachedStopOrder,
+            Integer stopsReachedCount,
             Integer currentDelayMin
     ) {}
 
-    public record StudentLiveTrackingResponse(
-            boolean hasRoute,
-            String assignedRouteCode,
-            String assignedRouteName,
-            Long assignedStopId,
-            String assignedStopName,
-            Integer assignedStopOrder,
-            TripTrackingResponse activeTrip,
+    public record StudentDailyPassStatus(
+            boolean inboundUsed,
+            boolean inboundRefunded,
+            boolean outboundUsed,
+            boolean outboundRefunded
+    ) {}
+
+    public record StudentTripTrackingItem(
+            boolean eligibleForStudent,
+            Integer studentStopOrder,
             Boolean busPassedStudentStop,
             LocalTime estimatedArrivalTime,
-            Integer estimatedMinutesToStudentStop
+            Integer estimatedMinutesToStudentStop,
+            TripTrackingResponse trip
+    ) {}
+
+    public record StudentLiveTrackingResponse(
+            boolean hasAssignedStop,
+            Long assignedStopId,
+            String assignedStopName,
+            StudentDailyPassStatus dailyPass,
+            List<StudentTripTrackingItem> myTrips
+    ) {}
+
+    public record StudentRouteSearchItem(
+            Long routeId,
+            String routeCode,
+            String routeName,
+            TripDirection direction,
+            boolean eligibleForStudent,
+            List<String> stopNames,
+            List<StudentTripTrackingItem> todayTrips
+    ) {}
+
+    public record StudentRouteSearchResponse(
+            String query,
+            Long assignedStopId,
+            String assignedStopName,
+            List<StudentRouteSearchItem> routes
     ) {}
 
     public record AdminLiveTripSummary(
@@ -108,7 +148,12 @@ public final class TrackingDtos {
             Long routeId,
             String routeCode,
             String routeName,
+            TripDirection direction,
+            boolean replacement,
+            Long replacedTripId,
             String busNumber,
+            Integer busCapacity,
+            long boardedCount,
             String driverName,
             LocalDate tripDate,
             LocalTime scheduledStartTime,

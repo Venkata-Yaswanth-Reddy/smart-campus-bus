@@ -3,8 +3,14 @@ import { getApiErrorMessage } from '../../api/client';
 import { trackingApi } from './trackingApi';
 
 function formatTimeShort(value) {
-  if (!value) return '—';
+  if (!value) return '--';
   return String(value).slice(0, 5);
+}
+
+function directionBadge(direction) {
+  return direction === 'OUTBOUND'
+    ? 'bg-purple-100 text-purple-800'
+    : 'bg-sky-100 text-sky-800';
 }
 
 export default function AdminLiveMonitorPage() {
@@ -104,6 +110,7 @@ export default function AdminLiveMonitorPage() {
               <tr>
                 <th className="px-3 py-2.5">Trip / Route</th>
                 <th className="px-3 py-2.5">Bus / Driver</th>
+                <th className="px-3 py-2.5">Boarded</th>
                 <th className="px-3 py-2.5">Status</th>
                 <th className="px-3 py-2.5">Stops</th>
                 <th className="px-3 py-2.5">Delay</th>
@@ -120,14 +127,31 @@ export default function AdminLiveMonitorPage() {
                 return (
                   <tr key={t.tripId} className="align-top">
                     <td className="px-3 py-2.5">
-                      <div className="font-semibold text-slate-900">
-                        #{t.tripId} · {t.routeCode}
+                      <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-900">
+                        <span>
+                          #{t.tripId} · {t.routeCode}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${directionBadge(
+                            t.direction
+                          )}`}
+                        >
+                          {t.direction}
+                        </span>
+                        {t.replacement && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            REPLACEMENT
+                          </span>
+                        )}
                       </div>
                       <div className="text-slate-500">Start {formatTimeShort(t.scheduledStartTime)}</div>
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="font-medium">{t.busNumber}</div>
                       <div className="text-slate-500">{t.driverName}</div>
+                    </td>
+                    <td className="px-3 py-2.5 font-semibold">
+                      {t.boardedCount} / {t.busCapacity}
                     </td>
                     <td className="px-3 py-2.5 font-semibold">{t.status}</td>
                     <td className="px-3 py-2.5">

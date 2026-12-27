@@ -1,9 +1,11 @@
 package com.campusbus.common.entity;
 
 import com.campusbus.common.enums.BoardingMethod;
+import com.campusbus.common.enums.TripDirection;
 import jakarta.persistence.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(
@@ -24,6 +26,13 @@ public class BoardingLog {
     @JoinColumn(name = "student_id", nullable = false)
     private User student;
 
+    @Column(name = "trip_date", nullable = false)
+    private LocalDate tripDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "direction", length = 20, nullable = false)
+    private TripDirection direction;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "method", length = 20, nullable = false)
     private BoardingMethod method;
@@ -33,6 +42,15 @@ public class BoardingLog {
 
     @Column(name = "boarded_at", nullable = false)
     private Instant boardedAt;
+
+    @Column(name = "voided", nullable = false)
+    private boolean voided = false;
+
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
+    @Column(name = "void_reason", length = 160)
+    private String voidReason;
 
     public BoardingLog() {}
 
@@ -52,6 +70,12 @@ public class BoardingLog {
     public User getStudent() { return student; }
     public void setStudent(User student) { this.student = student; }
 
+    public LocalDate getTripDate() { return tripDate; }
+    public void setTripDate(LocalDate tripDate) { this.tripDate = tripDate; }
+
+    public TripDirection getDirection() { return direction; }
+    public void setDirection(TripDirection direction) { this.direction = direction; }
+
     public BoardingMethod getMethod() { return method; }
     public void setMethod(BoardingMethod method) { this.method = method; }
 
@@ -60,4 +84,13 @@ public class BoardingLog {
 
     public Instant getBoardedAt() { return boardedAt; }
     public void setBoardedAt(Instant boardedAt) { this.boardedAt = boardedAt; }
+
+    public boolean isVoided() { return voided; }
+    public void setVoided(boolean voided) { this.voided = voided; }
+
+    public Instant getVoidedAt() { return voidedAt; }
+    public void setVoidedAt(Instant voidedAt) { this.voidedAt = voidedAt; }
+
+    public String getVoidReason() { return voidReason; }
+    public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
 }

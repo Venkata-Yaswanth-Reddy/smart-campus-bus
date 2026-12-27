@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,7 @@ public interface TrackingTripRepository extends JpaRepository<Trip, Long> {
             JOIN FETCH t.route
             JOIN FETCH t.bus
             JOIN FETCH t.driver
+            LEFT JOIN FETCH t.replacedTrip
             WHERE t.id = :tripId
             """)
     Optional<Trip> findByIdWithDetails(@Param("tripId") Long tripId);
@@ -29,11 +31,12 @@ public interface TrackingTripRepository extends JpaRepository<Trip, Long> {
             JOIN FETCH t.route
             JOIN FETCH t.bus
             JOIN FETCH t.driver
-            WHERE t.route.id = :routeId AND t.tripDate = :tripDate
+            LEFT JOIN FETCH t.replacedTrip
+            WHERE t.route.id IN :routeIds AND t.tripDate = :tripDate
             ORDER BY t.scheduledStartTime ASC
             """)
-    List<Trip> findByRouteIdAndTripDateWithDetails(
-            @Param("routeId") Long routeId,
+    List<Trip> findByRouteIdInAndTripDateWithDetails(
+            @Param("routeIds") Collection<Long> routeIds,
             @Param("tripDate") LocalDate tripDate
     );
 
@@ -42,6 +45,7 @@ public interface TrackingTripRepository extends JpaRepository<Trip, Long> {
             JOIN FETCH t.route
             JOIN FETCH t.bus
             JOIN FETCH t.driver
+            LEFT JOIN FETCH t.replacedTrip
             WHERE t.tripDate = :tripDate
             ORDER BY t.scheduledStartTime ASC
             """)

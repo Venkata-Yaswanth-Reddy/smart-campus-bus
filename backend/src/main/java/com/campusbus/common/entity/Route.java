@@ -1,5 +1,6 @@
 package com.campusbus.common.entity;
 
+import com.campusbus.common.enums.TripDirection;
 import jakarta.persistence.*;
 
 @Entity
@@ -16,6 +17,10 @@ public class Route {
     @Column(name = "route_name", length = 120, nullable = false)
     private String routeName;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "direction", length = 20, nullable = false)
+    private TripDirection direction = TripDirection.INBOUND;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
@@ -29,6 +34,9 @@ public class Route {
 
     public String getRouteName() { return routeName; }
     public void setRouteName(String routeName) { this.routeName = routeName; }
+
+    public TripDirection getDirection() { return direction; }
+    public void setDirection(TripDirection direction) { this.direction = direction; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

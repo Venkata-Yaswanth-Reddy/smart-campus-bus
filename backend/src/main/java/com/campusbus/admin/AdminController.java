@@ -26,14 +26,38 @@ public class AdminController {
         this.operationsService = operationsService;
     }
 
+    // --- Master Stops ---
+    @GetMapping("/stops")
+    public List<MasterStopResponse> listMasterStops(@RequestParam(required = false) Boolean active) {
+        return operationsService.listMasterStops(active);
+    }
+
+    @PostMapping("/stops")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MasterStopResponse createMasterStop(@Valid @RequestBody CreateMasterStopRequest request) {
+        return operationsService.createMasterStop(request);
+    }
+
+    @PatchMapping("/stops/{id}")
+    public MasterStopResponse updateMasterStop(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateMasterStopRequest request
+    ) {
+        return operationsService.updateMasterStop(id, request);
+    }
+    @DeleteMapping("/stops/{id}")
+    public MessageResponse deleteMasterStop(@PathVariable Long id) {
+        return operationsService.deleteMasterStop(id);
+    }
+
     // --- Students ---
     @GetMapping("/students")
     public List<UserSummaryResponse> listStudents(
-            @RequestParam(required = false) Long routeId,
+            @RequestParam(required = false) Long stopId,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) String search
     ) {
-        return userService.listStudents(routeId, active, search);
+        return userService.listStudents(stopId, active, search);
     }
 
     @PostMapping("/students")
@@ -57,6 +81,10 @@ public class AdminController {
     ) {
         return userService.importStudentsCsv(file, defaultPassword);
     }
+    @DeleteMapping("/students/{id}")
+    public MessageResponse deleteStudent(@PathVariable Long id) {
+        return userService.deleteStudent(id);
+    }
 
     // --- Drivers ---
     @GetMapping("/drivers")
@@ -77,6 +105,17 @@ public class AdminController {
     ) {
         return userService.updateDriver(id, request);
     }
+    @PostMapping(value = "/drivers/import-csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public CsvImportResponse importDriversCsv(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String defaultPassword
+    ) {
+        return userService.importDriversCsv(file, defaultPassword);
+    }
+    @DeleteMapping("/drivers/{id}")
+    public MessageResponse deleteDriver(@PathVariable Long id) {
+        return userService.deleteDriver(id);
+    }
 
     // --- Buses ---
     @GetMapping("/buses")
@@ -94,8 +133,12 @@ public class AdminController {
     public BusResponse updateBus(@PathVariable Long id, @Valid @RequestBody UpdateBusRequest request) {
         return operationsService.updateBus(id, request);
     }
+    @DeleteMapping("/buses/{id}")
+    public MessageResponse deleteBus(@PathVariable Long id) {
+        return operationsService.deleteBus(id);
+    }
 
-    // --- Routes & Stops ---
+    // --- Directional Routes & Route Stops ---
     @GetMapping("/routes")
     public List<RouteResponse> listRoutes() {
         return operationsService.listRoutes();
@@ -114,16 +157,24 @@ public class AdminController {
 
     @PostMapping("/routes/{routeId}/stops")
     @ResponseStatus(HttpStatus.CREATED)
-    public StopResponse addStop(@PathVariable Long routeId, @Valid @RequestBody StopInputRequest request) {
+    public StopResponse addStop(
+            @PathVariable Long routeId,
+            @Valid @RequestBody RouteStopInputRequest request
+    ) {
         return operationsService.addStopToRoute(routeId, request);
     }
 
-    @DeleteMapping("/routes/{routeId}/stops/{stopId}")
-    public MessageResponse deleteStop(@PathVariable Long routeId, @PathVariable Long stopId) {
-        return operationsService.deleteStopFromRoute(routeId, stopId);
+    @DeleteMapping("/routes/{routeId}/stops/{routeStopId}")
+    public MessageResponse deleteStop(@PathVariable Long routeId, @PathVariable Long routeStopId) {
+        return operationsService.deleteStopFromRoute(routeId, routeStopId);
+    }
+    
+    @DeleteMapping("/routes/{id}")
+    public MessageResponse deleteRoute(@PathVariable Long id) {
+        return operationsService.deleteRoute(id);
     }
 
-    // --- Trips & Boarding Audit ---
+    // --- Trips, Cancel/Replace & Boarding Audit ---
     @GetMapping("/trips")
     public List<TripResponse> listTrips(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
@@ -137,12 +188,33 @@ public class AdminController {
         return operationsService.createTrip(request);
     }
 
+    @PostMapping("/trips/{tripId}/cancel")
+    public CancelTripResponse cancelTrip(
+            @PathVariable Long tripId,
+            @Valid @RequestBody(required = false) CancelTripRequest request
+    ) {
+        return operationsService.cancelTrip(tripId, request);
+    }
+
+    @PostMapping("/trips/{tripId}/replace")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReplaceTripResponse replaceTrip(
+            @PathVariable Long tripId,
+            @Valid @RequestBody ReplaceTripRequest request
+    ) {
+        return operationsService.replaceTrip(tripId, request);
+    }
+
     @GetMapping("/trips/{tripId}/boardings")
     public TripBoardingsResponse listTripBoardings(
             @PathVariable Long tripId,
             @RequestParam(required = false) BoardingMethod method
     ) {
         return operationsService.listTripBoardings(tripId, method);
+    }
+    @DeleteMapping("/trips/{tripId}")
+    public MessageResponse deleteTrip(@PathVariable Long tripId) {
+        return operationsService.deleteTrip(tripId);
     }
 
     // --- Announcements ---

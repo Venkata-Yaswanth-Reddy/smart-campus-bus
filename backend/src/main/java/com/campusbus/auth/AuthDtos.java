@@ -1,5 +1,6 @@
 package com.campusbus.auth;
 
+import com.campusbus.common.enums.TripDirection;
 import com.campusbus.common.enums.UserRole;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -41,9 +42,9 @@ public final class AuthDtos {
 
     public record MessageResponse(String message) {}
 
-    public record RouteSummary(Long id, String routeCode, String routeName) {}
+    public record RouteSummary(Long id, String routeCode, String routeName, TripDirection direction) {}
 
-    public record StopSummary(Long id, String stopName, Integer stopOrder, Integer scheduledOffsetMin) {}
+    public record StopSummary(Long id, String stopName, Double latitude, Double longitude) {}
 
     public record UserProfileResponse(
         Long id,

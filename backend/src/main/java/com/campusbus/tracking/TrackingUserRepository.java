@@ -11,9 +11,8 @@ public interface TrackingUserRepository extends JpaRepository<User, Long> {
 
     @Query("""
             SELECT u FROM User u
-            LEFT JOIN FETCH u.assignedRoute
             LEFT JOIN FETCH u.assignedStop
             WHERE u.id = :id
             """)
-    Optional<User> findByIdWithRouteAndStop(@Param("id") Long id);
+    Optional<User> findByIdWithStop(@Param("id") Long id);
 }

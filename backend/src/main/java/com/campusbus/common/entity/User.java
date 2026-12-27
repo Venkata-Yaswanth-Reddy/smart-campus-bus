@@ -35,7 +35,7 @@ public class User {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_stop_id")
-    private RouteStop assignedStop;
+    private Stop assignedStop;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
@@ -73,8 +73,8 @@ public class User {
     public Route getAssignedRoute() { return assignedRoute; }
     public void setAssignedRoute(Route assignedRoute) { this.assignedRoute = assignedRoute; }
 
-    public RouteStop getAssignedStop() { return assignedStop; }
-    public void setAssignedStop(RouteStop assignedStop) { this.assignedStop = assignedStop; }
+    public Stop getAssignedStop() { return assignedStop; }
+    public void setAssignedStop(Stop assignedStop) { this.assignedStop = assignedStop; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

@@ -2,6 +2,7 @@ package com.campusbus.common.entity;
 
 import com.campusbus.common.enums.IncidentFlag;
 import com.campusbus.common.enums.SignalStatus;
+import com.campusbus.common.enums.TripDirection;
 import com.campusbus.common.enums.TripStatus;
 import jakarta.persistence.*;
 
@@ -34,6 +35,17 @@ public class Trip {
 
     @Column(name = "scheduled_start_time", nullable = false)
     private LocalTime scheduledStartTime;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "direction", length = 20, nullable = false)
+    private TripDirection direction = TripDirection.INBOUND;
+
+    @Column(name = "is_replacement", nullable = false)
+    private boolean replacement = false;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "replaced_trip_id")
+    private Trip replacedTrip;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 20, nullable = false)
@@ -87,6 +99,15 @@ public class Trip {
 
     public LocalTime getScheduledStartTime() { return scheduledStartTime; }
     public void setScheduledStartTime(LocalTime scheduledStartTime) { this.scheduledStartTime = scheduledStartTime; }
+
+    public TripDirection getDirection() { return direction; }
+    public void setDirection(TripDirection direction) { this.direction = direction; }
+
+    public boolean isReplacement() { return replacement; }
+    public void setReplacement(boolean replacement) { this.replacement = replacement; }
+
+    public Trip getReplacedTrip() { return replacedTrip; }
+    public void setReplacedTrip(Trip replacedTrip) { this.replacedTrip = replacedTrip; }
 
     public TripStatus getStatus() { return status; }
     public void setStatus(TripStatus status) { this.status = status; }

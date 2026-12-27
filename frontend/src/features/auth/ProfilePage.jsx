@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Mail, MapPin, Route as RouteIcon, ShieldCheck, User } from 'lucide-react';
+import { CheckCircle2, KeyRound, Mail, MapPin, ShieldCheck, User } from 'lucide-react';
 import { getApiErrorMessage } from '../../api/client';
 import { authApi } from './authApi';
 import { useAuth } from './AuthContext';
@@ -75,12 +75,11 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      {/* Account Details Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">Account Profile</h1>
-            <p className="text-sm text-slate-500">Your campus transport identity and assignment</p>
+            <p className="text-sm text-slate-500">Your campus transport identity and stop assignment</p>
           </div>
           <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 border border-indigo-200">
             {user?.role}
@@ -109,31 +108,19 @@ export default function ProfilePage() {
             <dd className="mt-1 text-sm font-semibold text-slate-900">{user?.email}</dd>
           </div>
 
-          {user?.assignedRoute && (
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <RouteIcon className="h-3.5 w-3.5" /> Assigned Route
-              </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-900">
-                {user.assignedRoute.routeCode} — {user.assignedRoute.routeName}
-              </dd>
-            </div>
-          )}
-
           {user?.assignedStop && (
-            <div className="rounded-xl bg-slate-50 p-3.5">
+            <div className="rounded-xl bg-slate-50 p-3.5 sm:col-span-2">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <MapPin className="h-3.5 w-3.5" /> Assigned Stop
+                <MapPin className="h-3.5 w-3.5" /> Assigned Boarding Stop
               </dt>
               <dd className="mt-1 text-sm font-semibold text-slate-900">
-                #{user.assignedStop.stopOrder} {user.assignedStop.stopName}
+                {user.assignedStop.stopName}
               </dd>
             </div>
           )}
         </dl>
       </section>
 
-      {/* Change Password Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-indigo-600" />

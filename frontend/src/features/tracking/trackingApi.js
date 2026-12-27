@@ -24,6 +24,11 @@ export const trackingApi = {
     const { data } = await apiClient.get('/api/student/tracking/live');
     return data;
   },
+  searchStudentRoutes: async (q) => {
+    const params = q && q.trim() ? { q: q.trim() } : {};
+    const { data } = await apiClient.get('/api/student/tracking/search', { params });
+    return data;
+  },
   getAdminLiveTrips: async () => {
     const { data } = await apiClient.get('/api/admin/tracking/live');
     return data;

@@ -4,11 +4,12 @@ import com.campusbus.boarding.BoardingDtos.*;
 import com.campusbus.boarding.QrTokenService.GeneratedQr;
 import com.campusbus.boarding.QrTokenService.ParsedQr;
 import com.campusbus.common.entity.BoardingLog;
-import com.campusbus.common.entity.Route;
 import com.campusbus.common.entity.RouteStop;
+import com.campusbus.common.entity.Stop;
 import com.campusbus.common.entity.Trip;
 import com.campusbus.common.entity.User;
 import com.campusbus.common.enums.BoardingMethod;
+import com.campusbus.common.enums.TripDirection;
 import com.campusbus.common.enums.TripStatus;
 import com.campusbus.common.enums.UserRole;
 import com.campusbus.common.exception.ApiException;
@@ -19,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class BoardingService {
@@ -29,30 +32,43 @@ public class BoardingService {
     private final BoardingTripRepository tripRepository;
     private final BoardingUserRepository userRepository;
     private final BoardingLogRepository boardingLogRepository;
+    private final BoardingRouteStopRepository routeStopRepository;
     private final QrTokenService qrTokenService;
 
     public BoardingService(
             BoardingTripRepository tripRepository,
             BoardingUserRepository userRepository,
             BoardingLogRepository boardingLogRepository,
+            BoardingRouteStopRepository routeStopRepository,
             QrTokenService qrTokenService
     ) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.boardingLogRepository = boardingLogRepository;
+        this.routeStopRepository = routeStopRepository;
         this.qrTokenService = qrTokenService;
     }
 
     @Transactional(readOnly = true)
     public List<DriverTripResponse> getDriverTodayTrips(Long driverId) {
         LocalDate today = LocalDate.now(IST);
-        return tripRepository.findDriverTripsForDate(driverId, today).stream()
-                .map(t -> toDriverTripResponse(t, boardingLogRepository.countByTripId(t.getId())))
+        List<Trip> trips = tripRepository.findDriverTripsForDate(driverId, today);
+        Map<Long, Long> counts = loadActiveBoardedCounts(trips);
+        return trips.stream()
+                .map(t -> toDriverTripResponse(t, counts.getOrDefault(t.getId(), 0L)))
                 .toList();
     }
 
     @Transactional
     public DriverTripResponse updateTripState(Long driverId, Long tripId, TripStatus targetStatus) {
+        if (targetStatus == TripStatus.CANCELLED) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "ADMIN_ONLY_CANCEL",
+                    "Only transport admin can cancel trips. Report an incident if the bus cannot continue."
+            );
+        }
+
         Trip trip = loadOwnedTrip(driverId, tripId);
         if (!trip.getStatus().canTransitionTo(targetStatus)) {
             throw new ApiException(
@@ -61,15 +77,16 @@ public class BoardingService {
                     "Cannot transition trip from " + trip.getStatus() + " to " + targetStatus + "."
             );
         }
+
         trip.setStatus(targetStatus);
         Trip saved = tripRepository.save(trip);
-        return toDriverTripResponse(saved, boardingLogRepository.countByTripId(saved.getId()));
+        return toDriverTripResponse(saved, boardingLogRepository.countByTripIdAndVoidedFalse(saved.getId()));
     }
 
     @Transactional(readOnly = true)
     public QrTokenResponse getQrToken(Long driverId, Long tripId) {
         Trip trip = loadOwnedTrip(driverId, tripId);
-        ensureTripIsBoarding(trip);
+        ensureBoardingOpen(trip);
         GeneratedQr qr = qrTokenService.generateToken(trip.getId(), trip.getQrSecret());
         return new QrTokenResponse(trip.getId(), qr.payload(), qr.window(), qr.expiresInSeconds());
     }
@@ -77,16 +94,18 @@ public class BoardingService {
     @Transactional(readOnly = true)
     public BoardingFeedResponse getBoardingFeed(Long driverId, Long tripId) {
         Trip trip = loadOwnedTrip(driverId, tripId);
-        List<BoardingItemResponse> items = boardingLogRepository
-                .findByTripIdWithStudentOrderByBoardedAtDesc(tripId)
-                .stream()
+        List<BoardingLog> logs = boardingLogRepository.findByTripIdWithStudentOrderByBoardedAtDesc(tripId);
+        long activeCount = logs.stream().filter(b -> !b.isVoided()).count();
+        List<BoardingItemResponse> items = logs.stream()
                 .map(BoardingService::toBoardingItem)
                 .toList();
 
         return new BoardingFeedResponse(
                 trip.getId(),
+                trip.getDirection(),
                 trip.getStatus(),
-                items.size(),
+                isBoardingOpen(trip),
+                activeCount,
                 trip.getBus().getCapacity(),
                 items
         );
@@ -99,33 +118,40 @@ public class BoardingService {
         }
 
         Trip trip = loadOwnedTrip(driverId, tripId);
-        ensureTripIsBoarding(trip);
+        ensureBoardingOpen(trip);
 
         User student = userRepository
-                .findByLoginIdAndRoleWithRouteAndStop(regNo.trim(), UserRole.STUDENT)
+                .findByLoginIdAndRoleWithStop(regNo.trim(), UserRole.STUDENT)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STUDENT_NOT_FOUND",
                         "No student found with registration number: " + regNo.trim()));
 
-        Route studentRoute = student.getAssignedRoute();
-        RouteStop studentStop = student.getAssignedStop();
-        long boardedCount = boardingLogRepository.countByTripId(tripId);
+        Stop studentStop = student.getAssignedStop();
+        RouteStop matchedRouteStop = (studentStop != null)
+                ? routeStopRepository.findByRouteIdAndStopId(trip.getRoute().getId(), studentStop.getId()).orElse(null)
+                : null;
+        long boardedCount = boardingLogRepository.countByTripIdAndVoidedFalse(tripId);
 
         boolean eligible = true;
-        String reason = "Eligible for boarding. Check physical ID card before confirming.";
+        String reason = "Eligible for " + trip.getDirection() + " boarding. Check physical ID card before confirming.";
 
         if (!student.isActive()) {
             eligible = false;
             reason = "Student account is inactive.";
-        } else if (studentRoute == null) {
+        } else if (studentStop == null) {
             eligible = false;
-            reason = "Student is not assigned to any bus route.";
-        } else if (!studentRoute.getId().equals(trip.getRoute().getId())) {
+            reason = "Student is not assigned to any boarding stop.";
+        } else if (matchedRouteStop == null) {
             eligible = false;
-            reason = "Route mismatch: student is assigned to " + studentRoute.getRouteCode()
-                    + ", not " + trip.getRoute().getRouteCode() + ".";
-        } else if (boardingLogRepository.existsByTripIdAndStudentId(tripId, student.getId())) {
+            reason = "Stop mismatch: route " + trip.getRoute().getRouteCode()
+                    + " does not serve student's stop (" + studentStop.getStopName() + ").";
+        } else if (boardingLogRepository.existsByTripIdAndStudentIdAndVoidedFalse(tripId, student.getId())) {
             eligible = false;
             reason = "Student has already boarded this trip.";
+        } else if (boardingLogRepository.existsByStudentIdAndTripDateAndDirectionAndVoidedFalse(
+                student.getId(), trip.getTripDate(), trip.getDirection())) {
+            eligible = false;
+            reason = "Student has already used their " + trip.getDirection()
+                    + " boarding pass for " + trip.getTripDate() + ".";
         } else if (boardedCount >= trip.getBus().getCapacity()) {
             eligible = false;
             reason = "Bus capacity (" + trip.getBus().getCapacity() + ") is already full.";
@@ -135,10 +161,10 @@ public class BoardingService {
                 student.getId(),
                 student.getLoginId(),
                 student.getFullName(),
-                studentRoute != null ? studentRoute.getRouteCode() : null,
-                studentRoute != null ? studentRoute.getRouteName() : null,
+                studentStop != null ? studentStop.getId() : null,
                 studentStop != null ? studentStop.getStopName() : null,
-                studentStop != null ? studentStop.getStopOrder() : null,
+                matchedRouteStop != null ? matchedRouteStop.getStopOrder() : null,
+                trip.getDirection(),
                 eligible,
                 reason
         );
@@ -147,9 +173,9 @@ public class BoardingService {
     @Transactional
     public BoardingConfirmationResponse manualBoard(Long driverId, Long tripId, ManualBoardRequest req) {
         Trip trip = loadOwnedTrip(driverId, tripId);
-        ensureTripIsBoarding(trip);
+        ensureBoardingOpen(trip);
 
-        User student = userRepository.findByIdWithRouteAndStop(req.studentId())
+        User student = userRepository.findByIdWithStop(req.studentId())
                 .filter(u -> u.getRole() == UserRole.STUDENT)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STUDENT_NOT_FOUND", "Student not found."));
 
@@ -165,12 +191,13 @@ public class BoardingService {
         Trip trip = tripRepository.findByIdWithDetails(parsed.tripId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TRIP_NOT_FOUND", "Trip not found."));
 
-        ensureTripIsBoarding(trip);
+        ensureBoardingOpen(trip);
         qrTokenService.validateToken(parsed, trip.getQrSecret());
 
-        User student = userRepository.findByIdWithRouteAndStop(studentUserId)
+        User student = userRepository.findByIdWithStop(studentUserId)
                 .filter(u -> u.getRole() == UserRole.STUDENT)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STUDENT_NOT_FOUND", "Student account not found."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "STUDENT_NOT_FOUND",
+                        "Student account not found."));
 
         validateStudentEligibilityOrThrow(trip, student);
 
@@ -187,10 +214,21 @@ public class BoardingService {
         return trip;
     }
 
-    private static void ensureTripIsBoarding(Trip trip) {
-        if (trip.getStatus() != TripStatus.BOARDING) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "TRIP_NOT_BOARDING",
-                    "Boarding is only allowed while trip status is BOARDING (current: " + trip.getStatus() + ").");
+    static boolean isBoardingOpen(Trip trip) {
+        if (trip.getDirection() == TripDirection.INBOUND) {
+            return trip.getStatus() == TripStatus.BOARDING || trip.getStatus() == TripStatus.IN_TRANSIT;
+        }
+        return trip.getStatus() == TripStatus.BOARDING;
+    }
+
+    private static void ensureBoardingOpen(Trip trip) {
+        if (!isBoardingOpen(trip)) {
+            String msg = trip.getDirection() == TripDirection.OUTBOUND
+                    ? "Outbound boarding is only open at campus while status is BOARDING (current: "
+                            + trip.getStatus() + ")."
+                    : "Inbound boarding is only open while status is BOARDING or IN_TRANSIT (current: "
+                            + trip.getStatus() + ").";
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TRIP_NOT_BOARDING", msg);
         }
     }
 
@@ -198,16 +236,27 @@ public class BoardingService {
         if (!student.isActive()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "STUDENT_INACTIVE", "Student account is inactive.");
         }
-        if (student.getAssignedRoute() == null
-                || !student.getAssignedRoute().getId().equals(trip.getRoute().getId())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "ROUTE_MISMATCH",
-                    "You are not assigned to route " + trip.getRoute().getRouteCode() + ".");
+        Stop studentStop = student.getAssignedStop();
+        if (studentStop == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NO_ASSIGNED_STOP",
+                    "You are not assigned to any boarding stop. Contact transport admin.");
         }
-        if (boardingLogRepository.existsByTripIdAndStudentId(trip.getId(), student.getId())) {
+        if (!routeStopRepository.existsByRouteIdAndStopId(trip.getRoute().getId(), studentStop.getId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "STOP_NOT_SERVED",
+                    "Route " + trip.getRoute().getRouteCode()
+                            + " does not serve your assigned stop (" + studentStop.getStopName() + ").");
+        }
+        if (boardingLogRepository.existsByTripIdAndStudentIdAndVoidedFalse(trip.getId(), student.getId())) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_BOARDED",
                     "Student has already boarded this trip.");
         }
-        long boardedCount = boardingLogRepository.countByTripId(trip.getId());
+        if (boardingLogRepository.existsByStudentIdAndTripDateAndDirectionAndVoidedFalse(
+                student.getId(), trip.getTripDate(), trip.getDirection())) {
+            throw new ApiException(HttpStatus.CONFLICT, "DAILY_LIMIT_REACHED",
+                    "You have already used your " + trip.getDirection()
+                            + " boarding pass for " + trip.getTripDate() + ".");
+        }
+        long boardedCount = boardingLogRepository.countByTripIdAndVoidedFalse(trip.getId());
         if (boardedCount >= trip.getBus().getCapacity()) {
             throw new ApiException(HttpStatus.CONFLICT, "BUS_FULL",
                     "Bus capacity (" + trip.getBus().getCapacity() + ") has been reached.");
@@ -223,26 +272,32 @@ public class BoardingService {
         BoardingLog log = new BoardingLog();
         log.setTrip(trip);
         log.setStudent(student);
+        log.setTripDate(trip.getTripDate());
+        log.setDirection(trip.getDirection());
         log.setMethod(method);
         log.setOverrideReason(overrideReason);
+        log.setVoided(false);
 
         BoardingLog saved;
         try {
             saved = boardingLogRepository.saveAndFlush(log);
         } catch (DataIntegrityViolationException ex) {
-            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_BOARDED",
-                    "Student has already boarded this trip.");
+            throw new ApiException(HttpStatus.CONFLICT, "DAILY_LIMIT_REACHED",
+                    "Student has already used their " + trip.getDirection()
+                            + " boarding pass for " + trip.getTripDate() + ".");
         }
 
-        long updatedCount = boardingLogRepository.countByTripId(trip.getId());
+        long updatedCount = boardingLogRepository.countByTripIdAndVoidedFalse(trip.getId());
         String msg = method == BoardingMethod.QR_SCAN
-                ? "Boarding confirmed via QR scan."
-                : "Manual boarding recorded for " + student.getFullName() + ".";
+                ? "Boarding confirmed via QR scan (" + trip.getDirection() + ")."
+                : "Manual boarding recorded for " + student.getFullName() + " (" + trip.getDirection() + ").";
 
         return new BoardingConfirmationResponse(
                 saved.getId(),
                 trip.getId(),
                 trip.getRoute().getRouteCode(),
+                trip.getDirection(),
+                trip.isReplacement(),
                 trip.getBus().getBusNumber(),
                 student.getId(),
                 student.getLoginId(),
@@ -256,12 +311,28 @@ public class BoardingService {
         );
     }
 
+    private Map<Long, Long> loadActiveBoardedCounts(List<Trip> trips) {
+        if (trips.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> tripIds = trips.stream().map(Trip::getId).toList();
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : boardingLogRepository.countActiveByTripIds(tripIds)) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
+
     private static DriverTripResponse toDriverTripResponse(Trip t, long boardedCount) {
         return new DriverTripResponse(
                 t.getId(),
                 t.getRoute().getId(),
                 t.getRoute().getRouteCode(),
                 t.getRoute().getRouteName(),
+                t.getDirection(),
+                t.isReplacement(),
+                t.getReplacedTrip() != null ? t.getReplacedTrip().getId() : null,
+                isBoardingOpen(t),
                 t.getBus().getId(),
                 t.getBus().getBusNumber(),
                 t.getBus().getCapacity(),
@@ -285,7 +356,9 @@ public class BoardingService {
                 b.getStudent().getFullName(),
                 b.getMethod(),
                 b.getOverrideReason(),
-                b.getBoardedAt()
+                b.getBoardedAt(),
+                b.isVoided(),
+                b.getVoidReason()
         );
     }
 }

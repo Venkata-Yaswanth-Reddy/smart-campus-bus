@@ -16,6 +16,7 @@ public interface BoardingTripRepository extends JpaRepository<Trip, Long> {
             JOIN FETCH t.route
             JOIN FETCH t.bus
             JOIN FETCH t.driver
+            LEFT JOIN FETCH t.replacedTrip
             WHERE t.driver.id = :driverId AND t.tripDate = :tripDate
             ORDER BY t.scheduledStartTime ASC
             """)
@@ -26,6 +27,7 @@ public interface BoardingTripRepository extends JpaRepository<Trip, Long> {
             JOIN FETCH t.route
             JOIN FETCH t.bus
             JOIN FETCH t.driver
+            LEFT JOIN FETCH t.replacedTrip
             WHERE t.id = :tripId
             """)
     Optional<Trip> findByIdWithDetails(@Param("tripId") Long tripId);

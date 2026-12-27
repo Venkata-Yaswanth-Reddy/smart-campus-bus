@@ -4,9 +4,16 @@ import { getApiErrorMessage } from '../../api/client';
 import DriverTransitPanel from '../tracking/DriverTransitPanel';
 import { boardingApi } from './boardingApi';
 
+function directionBadge(direction) {
+  return direction === 'OUTBOUND'
+    ? 'bg-purple-100 text-purple-800'
+    : 'bg-sky-100 text-sky-800';
+}
+
 export default function DriverBoardingPage() {
   const [trips, setTrips] = useState([]);
   const [selectedTripId, setSelectedTripId] = useState(null);
+  const [inTransitTab, setInTransitTab] = useState('transit'); // 'transit' | 'boarding'
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -26,7 +33,7 @@ export default function DriverBoardingPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const selectedTrip = trips.find((t) => t.id === selectedTripId) || null;
-  const selectedTripStatus = selectedTrip?.status || null;
+  const selectedTripBoardingOpen = Boolean(selectedTrip?.boardingOpen);
 
   // Initial load of today's trips
   useEffect(() => {
@@ -38,7 +45,7 @@ export default function DriverBoardingPage() {
         setTrips(list);
         if (list.length > 0) {
           const activeOne =
-            list.find((t) => t.status === 'BOARDING' || t.status === 'IN_TRANSIT') || list[0];
+            list.find((t) => t.status === 'IN_TRANSIT' || t.status === 'BOARDING') || list[0];
           setSelectedTripId(activeOne.id);
         }
       })
@@ -53,9 +60,9 @@ export default function DriverBoardingPage() {
     };
   }, []);
 
-  // Poll rotating QR token only while trip is in BOARDING status
+  // Poll rotating QR token whenever boarding is open (BOARDING for both; IN_TRANSIT for INBOUND)
   useEffect(() => {
-    if (!selectedTripId || selectedTripStatus !== 'BOARDING') {
+    if (!selectedTripId || !selectedTripBoardingOpen) {
       return undefined;
     }
 
@@ -96,9 +103,9 @@ export default function DriverBoardingPage() {
       active = false;
       clearInterval(timer);
     };
-  }, [selectedTripId, selectedTripStatus]);
+  }, [selectedTripId, selectedTripBoardingOpen]);
 
-  // Poll boarding feed (every 4s in BOARDING mode, 15s otherwise)
+  // Poll boarding feed (every 4s while boarding is open, 15s otherwise)
   useEffect(() => {
     if (!selectedTripId) {
       return undefined;
@@ -117,14 +124,14 @@ export default function DriverBoardingPage() {
     };
 
     loadFeed();
-    const intervalMs = selectedTripStatus === 'BOARDING' ? 4000 : 15000;
+    const intervalMs = selectedTripBoardingOpen ? 4000 : 15000;
     const timer = setInterval(loadFeed, intervalMs);
 
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [selectedTripId, selectedTripStatus]);
+  }, [selectedTripId, selectedTripBoardingOpen]);
 
   const refreshTrips = async () => {
     const list = await boardingApi.getDriverTodayTrips();
@@ -133,6 +140,7 @@ export default function DriverBoardingPage() {
 
   const handleSelectTrip = (tripId) => {
     setSelectedTripId(tripId);
+    setInTransitTab('transit');
     setLookupResult(null);
     setRegNoInput('');
     setError('');
@@ -147,6 +155,9 @@ export default function DriverBoardingPage() {
     try {
       const updated = await boardingApi.updateTripState(selectedTrip.id, targetStatus);
       setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      if (targetStatus === 'IN_TRANSIT') {
+        setInTransitTab('transit');
+      }
       setLookupResult(null);
       setNotice(`Trip #${updated.id} moved to ${updated.status}.`);
       const freshFeed = await boardingApi.getBoardingFeed(updated.id);
@@ -165,7 +176,7 @@ export default function DriverBoardingPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      setError('Clipboard copy failed—select and copy the payload manually.');
+      setError('Clipboard copy failed — select and copy the payload manually.');
     }
   };
 
@@ -214,8 +225,17 @@ export default function DriverBoardingPage() {
   };
 
   const activeQr =
-    selectedTripStatus === 'BOARDING' && qrData?.tripId === selectedTripId ? qrData : null;
+    selectedTripBoardingOpen && qrData?.tripId === selectedTripId ? qrData : null;
   const activeFeed = feed?.tripId === selectedTripId ? feed : null;
+
+  const isInboundInTransit =
+    selectedTrip?.status === 'IN_TRANSIT' && selectedTrip?.boardingOpen;
+  const showBoardingPanel =
+    selectedTrip?.status === 'BOARDING' ||
+    (isInboundInTransit && inTransitTab === 'boarding');
+  const showTransitPanel =
+    selectedTrip?.status === 'IN_TRANSIT' &&
+    (!isInboundInTransit || inTransitTab === 'transit');
 
   if (loading) {
     return <p className="text-sm text-slate-600">Loading today&apos;s driver trips...</p>;
@@ -224,7 +244,7 @@ export default function DriverBoardingPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold text-slate-900">Driver Boarding Console</h1>
+        <h1 className="text-xl font-bold text-slate-900">Driver Console</h1>
         <button
           type="button"
           onClick={() => refreshTrips().catch((e) => setError(getApiErrorMessage(e)))}
@@ -264,11 +284,26 @@ export default function DriverBoardingPage() {
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <div className="font-semibold">
-                  Trip #{t.id} · {t.routeCode}
+                <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                  <span>
+                    Trip #{t.id} · {t.routeCode}
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${directionBadge(
+                      t.direction
+                    )}`}
+                  >
+                    {t.direction}
+                  </span>
+                  {t.replacement && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                      REPLACEMENT
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-slate-600">
-                  {t.scheduledStartTime} · {t.busNumber} · <b>{t.status}</b>
+                  {String(t.scheduledStartTime || '').slice(0, 5)} · {t.busNumber} ·{' '}
+                  <b>{t.status}</b>
                 </div>
               </button>
             ))}
@@ -276,64 +311,69 @@ export default function DriverBoardingPage() {
 
           {selectedTrip && (
             <div className="space-y-4">
-              {/* Trip State Machine Controls */}
+              {/* Trip State Machine Controls (Admin-only Cancel) */}
               <section className="rounded-xl border bg-white p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold text-slate-900">
-                      Trip #{selectedTrip.id} — {selectedTrip.routeCode} ({selectedTrip.routeName})
-                    </h2>
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="font-semibold text-slate-900">
+                        Trip #{selectedTrip.id} — {selectedTrip.routeCode} ({selectedTrip.routeName})
+                      </h2>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${directionBadge(
+                          selectedTrip.direction
+                        )}`}
+                      >
+                        {selectedTrip.direction}
+                      </span>
+                      {selectedTrip.replacement && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                          REPLACEMENT
+                          {selectedTrip.replacedTripId ? ` FOR #${selectedTrip.replacedTripId}` : ''}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-600">
                       Bus: <b>{selectedTrip.busNumber}</b> (Cap {selectedTrip.busCapacity}) · Start:{' '}
-                      <b>{selectedTrip.scheduledStartTime}</b> · Status: <b>{selectedTrip.status}</b>
+                      <b>{String(selectedTrip.scheduledStartTime || '').slice(0, 5)}</b> · Status:{' '}
+                      <b>{selectedTrip.status}</b>
                     </p>
                   </div>
                   <div className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-semibold">
-                    Boarded: {activeFeed?.boardedCount ?? selectedTrip.boardedCount} / {selectedTrip.busCapacity}
+                    Boarded: {activeFeed?.boardedCount ?? selectedTrip.boardedCount} /{' '}
+                    {selectedTrip.busCapacity}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                {selectedTrip.status === 'CANCELLED' && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                    This trip was cancelled by transport admin. Student boarding passes have been refunded.
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
                   {selectedTrip.status === 'SCHEDULED' && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleStateChange('BOARDING')}
-                        className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-                      >
-                        Start Boarding
-                      </button>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleStateChange('CANCELLED')}
-                        className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
-                      >
-                        Cancel Trip
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleStateChange('BOARDING')}
+                      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      Start Boarding
+                    </button>
                   )}
 
                   {selectedTrip.status === 'BOARDING' && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleStateChange('IN_TRANSIT')}
-                        className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-                      >
-                        Close Boarding &amp; Start Transit
-                      </button>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleStateChange('CANCELLED')}
-                        className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 cursor-pointer"
-                      >
-                        Cancel Trip
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleStateChange('IN_TRANSIT')}
+                      className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      {selectedTrip.direction === 'INBOUND'
+                        ? 'Start Transit (Keep Boarding Open)'
+                        : 'Close Boarding & Start Transit'}
+                    </button>
                   )}
 
                   {selectedTrip.status === 'IN_TRANSIT' && (
@@ -346,12 +386,49 @@ export default function DriverBoardingPage() {
                       Complete Trip
                     </button>
                   )}
+
+                  {selectedTrip.status !== 'COMPLETED' && selectedTrip.status !== 'CANCELLED' && (
+                    <span className="text-[11px] text-slate-500">
+                      Need to cancel or request a replacement bus? Flag BREAKDOWN in Incidents or contact Admin.
+                    </span>
+                  )}
                 </div>
               </section>
 
-              {/* BOARDING MODE ONLY: Rotating QR + 2-Step Manual Verification */}
-              {selectedTrip.status === 'BOARDING' && (
-                <div className="grid gap-4 md:grid-cols-2">
+              {/* Two-tab switcher during INBOUND IN_TRANSIT (keeps GPS mounted while boarding mid-route) */}
+              {isInboundInTransit && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2">
+                  <button
+                    type="button"
+                    onClick={() => setInTransitTab('transit')}
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                      inTransitTab === 'transit'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    Live Stops, GPS &amp; Incidents
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInTransitTab('boarding')}
+                    className={`rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                      inTransitTab === 'boarding'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    Mid-Route Boarding (QR &amp; Manual)
+                  </button>
+                  <span className="text-[11px] text-indigo-900">
+                    GPS stays active while switching tabs.
+                  </span>
+                </div>
+              )}
+
+              {/* BOARDING PANEL (BOARDING for both; IN_TRANSIT for INBOUND) */}
+              {selectedTrip.boardingOpen && (
+                <div className={showBoardingPanel ? 'grid gap-4 md:grid-cols-2' : 'hidden'}>
                   {/* Rotating QR Card */}
                   <section className="rounded-xl border bg-white p-4 space-y-3">
                     <div className="flex items-center justify-between">
@@ -417,10 +494,12 @@ export default function DriverBoardingPage() {
                           <span className="font-mono">{lookupResult.loginId}</span>)
                         </div>
                         <div className="text-xs text-slate-700">
-                          Route: <b>{lookupResult.assignedRouteCode || 'None'}</b>
-                          {lookupResult.assignedStopName
-                            ? ` · Stop #${lookupResult.assignedStopOrder} ${lookupResult.assignedStopName}`
+                          Assigned Stop: <b>{lookupResult.assignedStopName || 'None'}</b>
+                          {lookupResult.matchedRouteStopOrder
+                            ? ` · Route Stop #${lookupResult.matchedRouteStopOrder}`
                             : ''}
+                          {' · '}
+                          Direction: <b>{lookupResult.tripDirection}</b>
                         </div>
                         <div
                           className={`text-xs font-medium ${
@@ -455,9 +534,11 @@ export default function DriverBoardingPage() {
                 </div>
               )}
 
-              {/* IN_TRANSIT MODE: Live GPS, 1-Tap Stop Reach & Incident Reporting */}
+              {/* IN_TRANSIT PANEL (mounted for entire IN_TRANSIT so GPS stays active across tabs) */}
               {selectedTrip.status === 'IN_TRANSIT' && (
-                <DriverTransitPanel tripId={selectedTrip.id} />
+                <div className={showTransitPanel ? '' : 'hidden'}>
+                  <DriverTransitPanel tripId={selectedTrip.id} />
+                </div>
               )}
 
               {/* Live Boarding Feed */}
@@ -465,7 +546,7 @@ export default function DriverBoardingPage() {
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold text-slate-900">Live Boarding Feed</h3>
                   <span className="text-xs text-slate-500">
-                    {selectedTrip.status === 'BOARDING' ? 'Auto-refreshes every 4s' : 'Read-only'}
+                    {selectedTrip.boardingOpen ? 'Auto-refreshes every 4s' : 'Read-only'}
                   </span>
                 </div>
                 {!activeFeed || activeFeed.recentBoardings.length === 0 ? (
@@ -475,7 +556,9 @@ export default function DriverBoardingPage() {
                     {activeFeed.recentBoardings.map((b) => (
                       <li
                         key={b.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2"
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded px-3 py-2 ${
+                          b.voided ? 'bg-red-50 text-red-900' : 'bg-slate-50'
+                        }`}
                       >
                         <div>
                           <span className="font-mono font-semibold">{b.studentLoginId}</span> —{' '}
@@ -483,16 +566,29 @@ export default function DriverBoardingPage() {
                           {b.overrideReason && (
                             <span className="text-amber-700"> · Override: {b.overrideReason}</span>
                           )}
+                          {b.voided && (
+                            <span className="text-red-700">
+                              {' '}
+                              · Refunded ({b.voidReason || 'Trip cancelled'})
+                            </span>
+                          )}
                         </div>
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-semibold ${
-                            b.method === 'QR_SCAN'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {b.method}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-semibold ${
+                              b.method === 'QR_SCAN'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {b.method}
+                          </span>
+                          {b.voided && (
+                            <span className="rounded bg-red-200 px-1.5 py-0.5 text-[10px] font-bold text-red-900">
+                              VOIDED
+                            </span>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ul>

@@ -2,9 +2,11 @@ package com.campusbus.tracking;
 
 import com.campusbus.common.AuthenticatedUser;
 import com.campusbus.tracking.TrackingDtos.StudentLiveTrackingResponse;
+import com.campusbus.tracking.TrackingDtos.StudentRouteSearchResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -22,5 +24,13 @@ public class StudentTrackingController {
             @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
         return trackingService.getStudentLiveTracking(currentUser.userId());
+    }
+
+    @GetMapping("/search")
+    public StudentRouteSearchResponse searchRoutes(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(required = false) String q
+    ) {
+        return trackingService.searchRoutesForStudent(currentUser.userId(), q);
     }
 }

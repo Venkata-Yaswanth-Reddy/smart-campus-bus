@@ -76,7 +76,6 @@ export default function StudentQrScanPage() {
         await scanner.start({ facingMode: 'environment' }, config, onDecodeSuccess, () => {});
         started = true;
       } catch {
-        // Fallback for laptop webcams that reject facingMode: 'environment'
         const cameras = await Html5Qrcode.getCameras();
         if (!cameras || cameras.length === 0) {
           throw new Error('No camera found on this device.');
@@ -130,14 +129,22 @@ export default function StudentQrScanPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold text-slate-900">Student Boarding QR Check-In</h1>
-        <Link
-          to="/student"
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
-        >
-          Back to Home
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            to="/student/track"
+            className="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+          >
+            Live Tracking
+          </Link>
+          <Link
+            to="/student"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
+          >
+            Home
+          </Link>
+        </div>
       </div>
 
       {/* Live Camera QR Scanner */}
@@ -175,8 +182,8 @@ export default function StudentQrScanPage() {
 
         {!cameraActive && !cameraError && (
           <p className="text-xs text-slate-500">
-            Point your camera at the Driver&apos;s rotating 30-second QR code. Boarding submits
-            automatically on scan.
+            Scan the rotating 30-second QR code on any INBOUND or OUTBOUND bus serving your assigned
+            stop (1 INBOUND + 1 OUTBOUND pass per day).
           </p>
         )}
 
@@ -200,8 +207,18 @@ export default function StudentQrScanPage() {
       )}
 
       {confirmation && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-1">
-          <div className="font-bold">{confirmation.message}</div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-bold">{confirmation.message}</span>
+            <span className="rounded bg-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-950">
+              {confirmation.direction}
+            </span>
+            {confirmation.replacement && (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                REPLACEMENT BUS
+              </span>
+            )}
+          </div>
           <div>
             Trip <b>#{confirmation.tripId}</b> ({confirmation.routeCode}) · Bus{' '}
             <b>{confirmation.busNumber}</b>

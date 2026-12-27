@@ -3,7 +3,7 @@ package com.campusbus.auth;
 import com.campusbus.auth.AuthDtos.*;
 import com.campusbus.common.AuthenticatedUser;
 import com.campusbus.common.entity.Route;
-import com.campusbus.common.entity.RouteStop;
+import com.campusbus.common.entity.Stop;
 import com.campusbus.common.entity.User;
 import com.campusbus.common.enums.OtpPurpose;
 import com.campusbus.common.exception.ApiException;
@@ -124,12 +124,12 @@ public class AuthService {
 
     private UserProfileResponse toProfile(User user) {
         Route r = user.getAssignedRoute();
-        RouteStop s = user.getAssignedStop();
+        Stop s = user.getAssignedStop();
 
         RouteSummary routeSummary = (r == null) ? null
-            : new RouteSummary(r.getId(), r.getRouteCode(), r.getRouteName());
+            : new RouteSummary(r.getId(), r.getRouteCode(), r.getRouteName(), r.getDirection());
         StopSummary stopSummary = (s == null) ? null
-            : new StopSummary(s.getId(), s.getStopName(), s.getStopOrder(), s.getScheduledOffsetMin());
+            : new StopSummary(s.getId(), s.getStopName(), s.getLatitude(), s.getLongitude());
 
         return new UserProfileResponse(
             user.getId(),

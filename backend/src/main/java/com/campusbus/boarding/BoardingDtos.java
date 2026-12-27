@@ -3,6 +3,7 @@ package com.campusbus.boarding;
 import com.campusbus.common.enums.BoardingMethod;
 import com.campusbus.common.enums.IncidentFlag;
 import com.campusbus.common.enums.SignalStatus;
+import com.campusbus.common.enums.TripDirection;
 import com.campusbus.common.enums.TripStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -24,6 +25,10 @@ public final class BoardingDtos {
             Long routeId,
             String routeCode,
             String routeName,
+            TripDirection direction,
+            boolean replacement,
+            Long replacedTripId,
+            boolean boardingOpen,
             Long busId,
             String busNumber,
             Integer busCapacity,
@@ -52,12 +57,16 @@ public final class BoardingDtos {
             String studentName,
             BoardingMethod method,
             String overrideReason,
-            Instant boardedAt
+            Instant boardedAt,
+            boolean voided,
+            String voidReason
     ) {}
 
     public record BoardingFeedResponse(
             Long tripId,
+            TripDirection direction,
             TripStatus status,
+            boolean boardingOpen,
             long boardedCount,
             Integer busCapacity,
             List<BoardingItemResponse> recentBoardings
@@ -67,10 +76,10 @@ public final class BoardingDtos {
             Long studentId,
             String loginId,
             String fullName,
-            String assignedRouteCode,
-            String assignedRouteName,
+            Long assignedStopId,
             String assignedStopName,
-            Integer assignedStopOrder,
+            Integer matchedRouteStopOrder,
+            TripDirection tripDirection,
             boolean eligible,
             String reason
     ) {}
@@ -86,6 +95,8 @@ public final class BoardingDtos {
             Long boardingId,
             Long tripId,
             String routeCode,
+            TripDirection direction,
+            boolean replacement,
             String busNumber,
             Long studentId,
             String studentLoginId,
